@@ -3,14 +3,16 @@
 #include <EspNowRcLink/Receiver.h>
 #include <Arduino.h>
 #include <WiFi.h>
+#include <math.h>
 
 // getChannel() is 0-indexed: 0=ch1, 1=ch2, 2=ch3, 3=ch4
 // Mode 2: CH3 (idx 2) = throttle stick vertical, CH4 (idx 3) = rudder
-#define RC_CH_THROTTLE 2 // CH3 → forward / backward
-#define RC_CH_YAW      3 // CH4 → left / right
-#define RC_HI       1700 // above deadband → positive direction
-#define RC_LO       1300 // below deadband → negative direction
-#define RC_TIMEOUT_MS 1000  // stop commanding if no packet for this long
+#define RC_CH_THROTTLE   2      // CH3 → forward / backward
+#define RC_CH_YAW        3      // CH4 → left / right
+#define RC_CENTER     1500.0f   // PWM center
+#define RC_HALF_RANGE  620.0f   // max deflection from center (880–2120)
+#define RC_DEADBAND      0.2f   // minimum stick magnitude to trigger a step
+#define RC_TIMEOUT_MS   1000    // stop commanding if no packet for this long
 
 static bool     _initialized = false;
 static bool     _enabled     = false;
@@ -63,14 +65,12 @@ void espnow_rc_loop() {
     int16_t throttle = _receiver->getChannel(RC_CH_THROTTLE);
     int16_t yaw      = _receiver->getChannel(RC_CH_YAW);
 
-    const char* dir = nullptr;
-    if      (throttle > RC_HI) dir = "forward";
-    else if (throttle < RC_LO) dir = "backward";
-    else if (yaw      > RC_HI) dir = "right";
-    else if (yaw      < RC_LO) dir = "left";
+    float fwd  = (throttle - RC_CENTER) / RC_HALF_RANGE;
+    float turn = (yaw      - RC_CENTER) / RC_HALF_RANGE;
+    float magnitude = sqrtf(fwd * fwd + turn * turn);
+    if (magnitude < RC_DEADBAND) return;
 
-    if (dir) {
-        Serial.printf("[espnow_rc] walk %s (throttle=%d yaw=%d)\n", dir, throttle, yaw);
-        gait_walk(-1, dir, 1);
-    }
+    float angle = atan2f(turn, fwd) * 180.0f / (float)M_PI;
+    Serial.printf("[espnow_rc] walk angle=%.0f (magnitude=%.2f)\n", angle, magnitude);
+    gait_walk(-1, angle, 1);
 }

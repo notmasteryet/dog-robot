@@ -117,6 +117,22 @@ def next_pic_path():
     n = max(nums) + 1 if nums else 1
     return os.path.join(SCRIPT_DIR, f"pic{n:04d}.jpg")
 
+def walk_angle(angle, steps):
+    global _next_id
+    req_id = _next_id
+    _next_id += 1
+    label = f"W{angle}°×{steps}"
+    print(f"  {label}...", end=" ", flush=True)
+    post({"jsonrpc":"2.0","id":req_id,"method":"tools/call",
+          "params":{"name":"walk_angle","arguments":{"angle":angle,"steps":steps}}})
+    resp = wait_for(req_id, timeout=steps * 2.5 + 5)
+    if resp and "result" in resp:
+        print("ok")
+    elif resp and "error" in resp:
+        print(f"error: {resp['error']['message']}")
+    else:
+        print("timeout")
+
 def set_espnow_rc(enabled):
     global _next_id
     req_id = _next_id
@@ -167,9 +183,17 @@ def parse_commands(args):
         elif upper == "RC-":
             cmds.append(("rc", False))
         else:
+            m = re.fullmatch(r"[Ww](\d+)(?:[Xx](\d+))?", token)
+            if m:
+                angle = int(m.group(1))
+                steps = int(m.group(2)) if m.group(2) else 1
+                if angle > 360:
+                    sys.exit(f"Bad angle '{angle}' — must be 0–360")
+                cmds.append(("angle", (angle, steps)))
+                continue
             m = re.fullmatch(r"([FfBbLlRr])(\d+)", token)
             if not m:
-                sys.exit(f"Bad command '{token}' — expected F/B/L/R + number, P, RC+, or RC-")
+                sys.exit(f"Bad command '{token}' — expected F/B/L/R+steps, W<angle>[x<steps>], P, RC+, or RC-")
             letter, steps = m.group(1).upper(), int(m.group(2))
             cmds.append((DIRECTIONS[letter], steps))
     return cmds
@@ -193,6 +217,8 @@ if __name__ == "__main__":
             take_picture()
         elif cmd == "rc":
             set_espnow_rc(arg)
+        elif cmd == "angle":
+            walk_angle(*arg)
         else:
             walk(cmd, arg)
 

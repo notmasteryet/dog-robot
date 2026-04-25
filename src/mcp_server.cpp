@@ -73,7 +73,19 @@ static void handle_tools_list(int id) {
     t3["inputSchema"]["properties"]["steps"]["default"] = 1;
 
     JsonObject t4 = doc["result"]["tools"].add<JsonObject>();
-    t4["name"] = "set_espnow_rc";
+    t4["name"] = "walk_angle";
+    t4["description"] = "Walk at an arbitrary angle. 0=forward, 90=right, 180=backward, 270=left. Intermediate angles blend forward/back and rotation.";
+    t4["inputSchema"]["type"] = "object";
+    t4["inputSchema"]["required"].add<const char*>("angle");
+    t4["inputSchema"]["properties"]["angle"]["type"] = "number";
+    t4["inputSchema"]["properties"]["angle"]["minimum"] = 0;
+    t4["inputSchema"]["properties"]["angle"]["maximum"] = 360;
+    t4["inputSchema"]["properties"]["steps"]["type"] = "integer";
+    t4["inputSchema"]["properties"]["steps"]["minimum"] = 1;
+    t4["inputSchema"]["properties"]["steps"]["default"] = 1;
+
+    JsonObject t5 = doc["result"]["tools"].add<JsonObject>();
+    t5["name"] = "set_espnow_rc";
     t4["description"] = "Enable or disable ESP-NOW RC link joystick control. When enabled, a paired ESP32 transmitter can drive the robot via CH2 (forward/back) and CH4 (left/right).";
     t4["inputSchema"]["type"] = "object";
     t4["inputSchema"]["required"].add<const char*>("enabled");
@@ -190,6 +202,14 @@ static void on_message(AsyncWebServerRequest* request,
                 send_error(id, -32000, "Walk already in progress");
             } else {
                 gait_walk(id, dir, steps);
+            }
+        } else if (strcmp(name, "walk_angle") == 0) {
+            float angle = doc["params"]["arguments"]["angle"] | 0.0f;
+            int steps = doc["params"]["arguments"]["steps"] | 1;
+            if (gait_busy()) {
+                send_error(id, -32000, "Walk already in progress");
+            } else {
+                gait_walk(id, angle, steps);
             }
         } else if (strcmp(name, "set_espnow_rc") == 0) {
             bool en = doc["params"]["arguments"]["enabled"] | false;
